@@ -41,10 +41,19 @@ namespace VulnerableWebApplication.VLAIdentity
 
             VLAController.VLAController.VulnerableLogs("login attempt for:\n" + User + "\n" + Passwd + "\n", LogFile);
             var DataSet = VLAModel.Data.GetDataSet();
-            var Result = DataSet.Tables[0].Select("Passwd = '" + Hash + "' and User = '" + User + "'");            
-            if( DataSet.Tables[0].Select("User = '" + User.Replace("'", "''") + "' and IsAdmin = 1" ).Length > 0) IsAdmin = true;
 
-            return Result.Length > 0 ? Results.Ok(VulnerableGenerateToken(User, IsAdmin)) : Results.Unauthorized();
+            // Orignal code
+            //var Result = DataSet.Tables[0].Select("Passwd = '" + Hash + "' and User = '" + User + "'");            
+            //if( DataSet.Tables[0].Select("User = '" + User.Replace("'", "''") + "' and IsAdmin = 1" ).Length > 0) IsAdmin = true;
+
+            //return Result.Length > 0 ? Results.Ok(VulnerableGenerateToken(User, IsAdmin)) : Results.Unauthorized();
+
+            // Fix for T-01 (SQL Injection / CWE-89): compare values directly instead of concatenating untrusted input into a DataTable.Select()
+            var MatchingRow = DataSet.Tables[0].AsEnumerable().FirstOrDefault(row => row.Field<string>("User") == User && row.Field<string>("Passwd") == Hash);
+
+            if (MatchingRow != null) IsAdmin = MatchingRow.Field<int>("IsAdmin") == 1;
+
+            return MatchingRow != null ? Results.Ok(VulnerableGenerateToken(User, IsAdmin)) : Results.Unauthorized();
         }
 
         public static string VulnerableGenerateToken(string User, bool IsAdmin)
