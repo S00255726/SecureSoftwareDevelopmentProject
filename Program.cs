@@ -14,6 +14,7 @@ using System.Net.Sockets;
 using System.Security.Claims;
 using System.Text;
 using System.Web;
+using VulnerableWebApplication.Audit;
 using VulnerableWebApplication.MidlWare;
 using VulnerableWebApplication.TestCpu;
 using VulnerableWebApplication.VLAController;
@@ -111,7 +112,14 @@ app.UseAntiforgery();
 
 app.MapGet("/", async (string? lang) => await Task.FromResult(VLAController.VulnerableHelloWorld(HttpUtility.UrlDecode(lang))));
 
-app.MapPost("/Login", [ProducesResponseType(StatusCodes.Status200OK)] async (HttpRequest request, [FromBody] VulnerableWebApplication.VLAModel.Creds login) => await Task.FromResult(VLAIdentity.VulnerableQuery(login.User, login.Passwd)).Result).AllowAnonymous().WithOpenApi(); // allow anonymous access to login endpoint
+app.MapPost("/Login", [ProducesResponseType(StatusCodes.Status200OK)] async (HttpRequest request, [FromBody] VulnerableWebApplication.VLAModel.Creds login) =>
+{
+    var result = await Task.FromResult(VLAIdentity.VulnerableQuery(login.User, login.Passwd)).Result;
+    bool success = result is IStatusCodeHttpResult { StatusCode: StatusCodes.Status200OK };
+    AuditLog.Write("login", login.User, success,
+        request.HttpContext.Connection.RemoteIpAddress?.ToString(), request.HttpContext.TraceIdentifier);
+    return result;
+}).AllowAnonymous().WithOpenApi();
 
 app.MapGet("/Contract", async (string i) => await Task.FromResult(VLAController.VulnerableXmlParser(HttpUtility.UrlDecode(i)))).WithOpenApi();
 
