@@ -107,12 +107,14 @@ namespace VulnerableWebApplication.VLAController
 
         public static void VulnerableLogs(string Str, string LogFile)
         {
-            /*
-            Enregistre la chaine de caractères passée en paramètre dans le fichier de journalisation
-            */
-            if (Str.Contains("script", StringComparison.OrdinalIgnoreCase)) Str = HttpUtility.HtmlEncode(Str);
+            // Fix for T-04 (Stored XSS / CWE-79): always HTML-encode before writing
+            // to the log page. The previous check only encoded entries containing
+            // the literal substring "script" — a blocklist bypassed by
+            // payloads like <img onerror=...> or <svg onload=...> that never
+            // contain that word.
+            string SafeStr = HttpUtility.HtmlEncode(Str);
             if (!File.Exists(LogFile)) File.WriteAllText(LogFile, Data.GetLogPage());
-            string Page = File.ReadAllText(LogFile).Replace("</body>", $"<p>{Str}</p><br>{Environment.NewLine}</body>");
+            string Page = File.ReadAllText(LogFile).Replace("</body>", $"<p>{SafeStr}</p><br>{Environment.NewLine}</body>");
             File.WriteAllText(LogFile, Page);
         }
 
