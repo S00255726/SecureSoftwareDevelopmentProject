@@ -1,23 +1,24 @@
-using System.Web;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Builder;
+using GraphQL;
+using GraphQL.Types;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using VulnerableWebApplication.VLAController;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.HttpLogging;
 using Microsoft.AspNetCore.HttpOverrides;
-using VulnerableWebApplication.VLAModel;
-using VulnerableWebApplication.VLAIdentity;
-using VulnerableWebApplication.MidlWare;
-using VulnerableWebApplication.TestCpu;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OpenApi;
-using GraphQL.Types;
-using GraphQL;
-using System.Net.Sockets;
 using Microsoft.IdentityModel.Tokens;
+using System.Net.Sockets;
 using System.Security.Claims;
 using System.Text;
+using System.Web;
+using VulnerableWebApplication.MidlWare;
+using VulnerableWebApplication.TestCpu;
+using VulnerableWebApplication.VLAController;
+using VulnerableWebApplication.VLAIdentity;
+using VulnerableWebApplication.VLAModel;
 
 
 // Configuration du service 
@@ -29,10 +30,10 @@ builder.Configuration
     .AddJsonFile($"appsettings{builder.Environment.EnvironmentName}.json", optional: true, reloadOnChange: true)
     .AddEnvironmentVariables();
 
-var jwtSecret = builder.Configuration["Secret"];
+var jwtSecret = builder.Configuration["APP_SECRET"];
 if (string.IsNullOrWhiteSpace(jwtSecret))
     throw new InvalidOperationException(
-        "JWT signing secret is not configured. Set the 'Secret' environment variable " +
+        "JWT signing secret is not configured. Set the 'APP_SECRET' environment variable " +
         "before running — never store it in appsettings.json.");
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -47,7 +48,17 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateLifetime = true
         };
     });
-builder.Services.AddAuthorization();
+
+builder.Services.AddAuthorization(options => 
+{
+    // Every endpoint requires a valid token unless marked [AllowAnonymous]
+    options.FallbackPolicy = new AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .Build();
+
+    // Replaces the old "/Patch" admin check in the middleware
+    options.AddPolicy("AdminOnly", policy => policy.RequireClaim("IsAdmin", "True"));
+});
 
 // Swagger
 builder.Services.AddEndpointsApiExplorer();
@@ -75,7 +86,6 @@ builder.Services.AddHttpLogging(logging =>
 var app = builder.Build();
 app.UseAntiforgery();
 app.UseMiddleware<XRealIPMiddleware>();
-app.UseMiddleware<ValidateJwtMiddleware>();
 app.UseHttpLogging();
 app.UseSwagger();
 app.UseSwaggerUI();
@@ -93,7 +103,7 @@ app.UseAuthorization();
 
 app.MapGet("/", async (string? lang) => await Task.FromResult(VLAController.VulnerableHelloWorld(HttpUtility.UrlDecode(lang))));
 
-app.MapPost("/Login", [ProducesResponseType(StatusCodes.Status200OK)] async (HttpRequest request, [FromBody] VulnerableWebApplication.VLAModel.Creds login) => await Task.FromResult(VLAIdentity.VulnerableQuery(login.User, login.Passwd)).Result).WithOpenApi();
+app.MapPost("/Login", [ProducesResponseType(StatusCodes.Status200OK)] async (HttpRequest request, [FromBody] VulnerableWebApplication.VLAModel.Creds login) => await Task.FromResult(VLAIdentity.VulnerableQuery(login.User, login.Passwd)).Result).AllowAnonymous().WithOpenApi(); // allow anonymous access to login endpoint
 
 app.MapGet("/Contract", async (string i) => await Task.FromResult(VLAController.VulnerableXmlParser(HttpUtility.UrlDecode(i)))).WithOpenApi();
 
@@ -110,9 +120,12 @@ app.MapGet("/NewEmployee", async (string i) => await Task.FromResult(VLAControll
 
 app.MapGet("/LocalDNSResolver", async (string i) => await Task.FromResult(VLAController.VulnerableCmd(HttpUtility.UrlDecode(i)))).WithOpenApi();
 
-app.MapPatch("/Patch", async ([FromHeader(Name="X-Forwarded-For")] string h, [FromForm] IFormFile file) => await VLAController.VulnerableHandleFileUpload(file, h)).DisableAntiforgery().WithOpenApi();
+app.MapPatch("/Patch", async ([FromHeader(Name="X-Forwarded-For")] string h, [FromForm] IFormFile file) => await VLAController.VulnerableHandleFileUpload(file, h)).DisableAntiforgery().RequireAuthorization("AdminOnly").WithOpenApi();
 
-app.UseGraphQL<ISchema>("/Client");
+app.UseGraphQL<ISchema>("/Client", options =>
+{
+    options.AuthorizationRequired = true;
+});
 
 app.UseGraphQLPlayground("/GraphQLUI", new GraphQL.Server.Ui.Playground.PlaygroundOptions{GraphQLEndPoint="/Client",SubscriptionsEndPoint="/Client"});
 
