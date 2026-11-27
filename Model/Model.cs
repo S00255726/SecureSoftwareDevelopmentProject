@@ -1,6 +1,9 @@
-﻿using GraphQL.Types;
+﻿using GraphQL;
+using GraphQL.Types;
+using Konscious.Security.Cryptography;
 using System.Data;
-using GraphQL;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace VulnerableWebApplication.VLAModel
 {
@@ -34,33 +37,61 @@ namespace VulnerableWebApplication.VLAModel
             return @"<!doctype html><html lang=""fr""><head><meta charset=""utf-8""><title>Application Logs</title></head><body><h1>Application Logs</h1></body></html>";
         }
 
+        // Argon2id setup
+        // 64 MB memory, 3 iterations, 4 degrees of parallelism
+        private const int Argon2MemorySizeKb = 65536;
+        private const int Argon2Iterations = 3;
+        private const int Argon2Parallelism = 4;
+        private const int Argon2HashLength = 32;
+
         public static DataSet GetDataSet()
         {
             /*
             Contenu de la BDD relationnelle (Utilisateurs)
             */
             DataTable table = new DataTable();
+
             table.Columns.Add("User", typeof(string));
-            table.Columns.Add("Passwd", typeof(string));
+            table.Columns.Add("Passwd", typeof(string)); // salted PBKDF2 hash, base64
+            table.Columns.Add("Salt", typeof(string));   // base64 salt, unique per user
             table.Columns.Add("IsAdmin", typeof(int));
-            table.Rows.Add("User", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", 0);
-            table.Rows.Add("root", "ce5ca673d13b36118d54a7cf13aeb0ca012383bf771e713421b4d1fd841f539a", 1);
-            table.Rows.Add("admin", "8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a444", 1);
-            table.Rows.Add("Alice", "9b510b4af0d9b121f68d5a3400975047cbf38f963963b4c7510842d9d6310e7f", 0);
-            table.Rows.Add("Bob", "aed8f2deab14c36eeaa6d9c5c07ac6b586a74c18015dff9ac1cd0fc320f107b2", 0);
-            table.Rows.Add("Charlie", "99cdaf24cef97271760d72f0552ff18bb0c53e47d272cc1b3aa2c8b4e7d71b22", 0);
-            table.Rows.Add("Diana", "c27ab3e46131d5e15819aa5c919dca2c7d449a13a1293c9963e1a9d6181b51ac", 0);
-            table.Rows.Add("Edward", "3b179a52471e65a043a6c2b2dc1cb703165e2f94a8d4d3818b35eb278f730111",0);
-            table.Rows.Add("Fiona", "31b6273952ff5ef238f5ef544a212eb434813782a279de537bf8c02ccc07fa08", 0);
-            table.Rows.Add("George", "27730420c3b86d8eb76e568be4e9279f69d5b00d625c2f0742d260ed9cc2ec26", 0);
-            table.Rows.Add("Hannah", "dc8fd3ef67d7031e81a8e2d088aceb430972e4ad03bfccafd063b5729ca0a139", 0);
-            table.Rows.Add("Ian", "0964e66cc96ed16adb6364caf1d0c80f80b91c9bf49aed3ffc0e51bca4dc0567", 0);
-            table.Rows.Add("Julia", "69ccc763a7a99e5ef616c760e8dcc90a96491cfd15ec84d61fbbf222474a9b3d", 0);
+
+            AddUser(table, "user", "ChangeMe123!", 0);
+            AddUser(table, "root", "R00tP@ssw0rd!2026", 1);
+            AddUser(table, "admin", "Adm1nP@ss2026!", 1);
+            AddUser(table, "Alice", "AliceP@ss2026!", 0);
+            AddUser(table, "Bob", "BobP@ss2026!", 0);
+            AddUser(table, "Charlie", "CharlieP@ss2026!", 0);
+            AddUser(table, "Diana", "DianaP@ss2026!", 0);
+            AddUser(table, "Edward", "EdwardP@ss2026!", 0);
+            AddUser(table, "Fiona", "FionaP@ss2026!", 0);
+            AddUser(table, "George", "GeorgeP@ss2026!", 0);
+            AddUser(table, "Hannah", "HannahP@ss2026!", 0);
+            AddUser(table, "Ian", "IanP@ss2026!", 0);
+            AddUser(table, "Julia", "JuliaP@ss2026!", 0);
+
             var DataSet = new DataSet();
             DataSet.Tables.Add(table);
             return DataSet;
         }
 
+        private static void AddUser(DataTable table, string user, string password, int isAdmin)
+        {
+            byte[] salt = RandomNumberGenerator.GetBytes(16);
+            table.Rows.Add(user, HashPassword(password, salt), Convert.ToBase64String(salt), isAdmin);
+        }
+
+        public static string HashPassword(string password, byte[] salt)
+        {
+            using var argon2 = new Argon2id(Encoding.UTF8.GetBytes(password))
+            {
+                Salt = salt,
+                MemorySize = Argon2MemorySizeKb,
+                Iterations = Argon2Iterations,
+                DegreeOfParallelism = Argon2Parallelism
+            };
+            return Convert.ToBase64String(argon2.GetBytes(Argon2HashLength));
+        }
 
         public static List<Employee> GetEmployees()
         {
