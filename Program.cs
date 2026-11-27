@@ -13,6 +13,7 @@ using Microsoft.IdentityModel.Tokens;
 using System.Net.Sockets;
 using System.Security.Claims;
 using System.Text;
+using System.Threading.RateLimiting;
 using System.Web;
 using VulnerableWebApplication.Audit;
 using VulnerableWebApplication.MidlWare;
@@ -59,6 +60,26 @@ builder.Services.AddAuthorization(options =>
 
     // Replaces the old "/Patch" admin check in the middleware
     options.AddPolicy("AdminOnly", policy => policy.RequireClaim("IsAdmin", "True"));
+});
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("login", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+    options.OnRejected = (ctx, _) =>
+    {
+        AuditLog.Write("login-rate-limited", null, false,
+            ctx.HttpContext.Connection.RemoteIpAddress?.ToString(), ctx.HttpContext.TraceIdentifier);
+        return ValueTask.CompletedTask;
+    };
 });
 
 // Swagger
@@ -119,7 +140,7 @@ app.MapPost("/Login", [ProducesResponseType(StatusCodes.Status200OK)] async (Htt
     AuditLog.Write("login", login.User, success,
         request.HttpContext.Connection.RemoteIpAddress?.ToString(), request.HttpContext.TraceIdentifier);
     return result;
-}).AllowAnonymous().WithOpenApi();
+}).AllowAnonymous().RequireRateLimiting("login").WithOpenApi(); ;
 
 app.MapGet("/Contract", async (string i) => await Task.FromResult(VLAController.VulnerableXmlParser(HttpUtility.UrlDecode(i)))).WithOpenApi();
 
