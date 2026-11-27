@@ -39,7 +39,11 @@ namespace VulnerableWebApplication.VLAIdentity
             for (int i = 0; i < Bytes.Length; i++) stringbuilder.Append(Bytes[i].ToString("x2"));
             string Hash = stringbuilder.ToString();
 
-            VLAController.VLAController.VulnerableLogs("login attempt for:\n" + User + "\n" + Passwd + "\n", LogFile);
+            // Orginal code
+            //VLAController.VLAController.VulnerableLogs("login attempt for:\n" + User + "\n" + Passwd + "\n", LogFile);
+
+            // Fix T-02: Plaintext password logging in VLAIdentity.VulnerableQuery (CWE-532)
+            VLAController.VLAController.VulnerableLogs("login attempt for user:\n" + User + "\n", LogFile);
             var DataSet = VLAModel.Data.GetDataSet();
 
             // Orignal code
