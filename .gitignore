@@ -6,6 +6,8 @@
 # Local launch profiles
 **/Properties/launchSettings.json
 
+audit.log
+
 # User-specific files
 *.rsuser
 *.suo
