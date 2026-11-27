@@ -58,10 +58,14 @@ app.UseSwaggerUI();
 
 
 // Variables :
-VLAIdentity.SetSecret(app.Configuration["Secret"]);
+var jwtSecret = app.Configuration["APP_SECRET"];
+if (string.IsNullOrWhiteSpace(jwtSecret))
+    throw new InvalidOperationException(
+        "JWT signing secret is not configured. Set the 'APP_SECRET' environment variable " +
+        "before running — never store it in appsettings.json.");
+VLAIdentity.SetSecret(jwtSecret);
 VLAIdentity.SetLogFile(app.Configuration["LogFile"]);
 VLAController.SetLogFile(app.Configuration["LogFile"]);
-
 
 // Endpoints :
 

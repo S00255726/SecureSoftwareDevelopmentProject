@@ -25,39 +25,30 @@ namespace VulnerableWebApplication.VLAIdentity
             LogFile = logFile;
         }
 
-
         public static async Task<object> VulnerableQuery(string User, string Passwd)
         {
-            /*
-            Authentifie les utilisateurs par login et mot de passe, et renvoie un token JWT si l'authentification a réussi
-            */
-            
             bool IsAdmin = false;
-            SHA256 Sha256Hash = SHA256.Create();
-            byte[] Bytes = Sha256Hash.ComputeHash(Encoding.UTF8.GetBytes(Passwd));
-            StringBuilder stringbuilder = new StringBuilder();
-            for (int i = 0; i < Bytes.Length; i++) stringbuilder.Append(Bytes[i].ToString("x2"));
-            string Hash = stringbuilder.ToString();
-
-            // Orginal code
-            //VLAController.VLAController.VulnerableLogs("login attempt for:\n" + User + "\n" + Passwd + "\n", LogFile);
-
-            // Fix T-02: Plaintext password logging in VLAIdentity.VulnerableQuery (CWE-532)
             VLAController.VLAController.VulnerableLogs("login attempt for user:\n" + User + "\n", LogFile);
+
             var DataSet = VLAModel.Data.GetDataSet();
+            var MatchingUserRow = DataSet.Tables[0].AsEnumerable()
+                .FirstOrDefault(row => row.Field<string>("User") == User);
 
-            // Orignal code
-            //var Result = DataSet.Tables[0].Select("Passwd = '" + Hash + "' and User = '" + User + "'");            
-            //if( DataSet.Tables[0].Select("User = '" + User.Replace("'", "''") + "' and IsAdmin = 1" ).Length > 0) IsAdmin = true;
+            bool PasswordValid = false;
+            if (MatchingUserRow != null)
+            {
+                byte[] salt = Convert.FromBase64String(MatchingUserRow.Field<string>("Salt"));
+                string computedHash = VLAModel.Data.HashPassword(Passwd, salt);
+                PasswordValid = CryptographicOperations.FixedTimeEquals(
+                    Convert.FromBase64String(computedHash),
+                    Convert.FromBase64String(MatchingUserRow.Field<string>("Passwd")));
+            }
 
-            //return Result.Length > 0 ? Results.Ok(VulnerableGenerateToken(User, IsAdmin)) : Results.Unauthorized();
+            if (PasswordValid) IsAdmin = MatchingUserRow.Field<int>("IsAdmin") == 1;
 
-            // Fix for T-01 (SQL Injection / CWE-89): compare values directly instead of concatenating untrusted input into a DataTable.Select()
-            var MatchingRow = DataSet.Tables[0].AsEnumerable().FirstOrDefault(row => row.Field<string>("User") == User && row.Field<string>("Passwd") == Hash);
-
-            if (MatchingRow != null) IsAdmin = MatchingRow.Field<int>("IsAdmin") == 1;
-
-            return MatchingRow != null ? Results.Ok(VulnerableGenerateToken(User, IsAdmin)) : Results.Unauthorized();
+            return PasswordValid
+                ? Results.Ok(VulnerableGenerateToken(User, IsAdmin))
+                : Results.Unauthorized();
         }
 
         public static string VulnerableGenerateToken(string User, bool IsAdmin)
