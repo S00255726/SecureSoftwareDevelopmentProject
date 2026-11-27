@@ -20,6 +20,14 @@ namespace VulnerableWebApplication.VLAController
     {
         private static string LogFile;
 
+        private static readonly Regex HostnameRegex = new(
+            @"^(?=.{1,253}$)([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}$",
+            // Regex to ensure the entire input is a valid hostname
+            // 1,253 characters long, with labels separated by dots, and each label between 1 and 63 characters long.
+            // a label must start and end with an alphanumeric character, and can contain hyphens in between.
+            // the middle part of the regex checks for valid labels, and the end checks for a valid TLD.
+            RegexOptions.Compiled, TimeSpan.FromMilliseconds(100));
+
         public static void SetLogFile(string logFile)
         {
             LogFile = logFile;
@@ -157,26 +165,26 @@ namespace VulnerableWebApplication.VLAController
 
         public static object VulnerableCmd(string UserStr)
         {
-            /*
-            Effectue une requête DNS pour le FQDN passé en paramètre
-            */
-            if (Regex.Match(UserStr, @"^(?:[a-zA-Z0-9_\-]+\.)+[a-zA-Z]{2,}(?:.{0,100})$").Success)
-            {
-                Process Cmd = new Process();
-                Cmd.StartInfo.FileName = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "powershell" : "/bin/sh";
-                Cmd.StartInfo.RedirectStandardInput = true;
-                Cmd.StartInfo.RedirectStandardOutput = true;
-                Cmd.StartInfo.CreateNoWindow = true;
-                Cmd.StartInfo.UseShellExecute = false;
-                Cmd.Start();
-                Cmd.WaitForExit(200);
-                Cmd.StandardInput.WriteLine("nslookup " + UserStr);
-                Cmd.StandardInput.Flush();
-                Cmd.StandardInput.Close();
+            // Fix for T-09 (OS command injection / CWE-78): the whole input must be a
+            // valid hostname, and nslookup is launched directly with
+            // the hostname as one argument, so no shell ever interprets it.
+            if (string.IsNullOrEmpty(UserStr) || !HostnameRegex.IsMatch(UserStr))
+                return Results.BadRequest("Invalid hostname.");
 
-                return Results.Ok(Cmd.StandardOutput.ReadToEnd());
+            using var Cmd = new Process();
+            Cmd.StartInfo.FileName = "nslookup";
+            Cmd.StartInfo.ArgumentList.Add(UserStr);
+            Cmd.StartInfo.RedirectStandardOutput = true;
+            Cmd.StartInfo.CreateNoWindow = true;
+            Cmd.StartInfo.UseShellExecute = false;
+            Cmd.Start();
+
+            if (!Cmd.WaitForExit(5000))
+            {
+                Cmd.Kill(true);
+                return Results.StatusCode(StatusCodes.Status504GatewayTimeout);
             }
-            else return Results.Unauthorized();
+            return Results.Ok(Cmd.StandardOutput.ReadToEnd());
         }
 
         public static unsafe string VulnerableBuffer(string UserStr)
