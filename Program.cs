@@ -34,7 +34,7 @@ var jwtSecret = builder.Configuration["APP_SECRET"];
 if (string.IsNullOrWhiteSpace(jwtSecret))
     throw new InvalidOperationException(
         "JWT signing secret is not configured. Set the 'APP_SECRET' environment variable " +
-        "before running — never store it in appsettings.json.");
+        "before running never store it in appsettings.json.");
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -84,12 +84,19 @@ builder.Services.AddHttpLogging(logging =>
 
 // Configuration de l'application :
 var app = builder.Build();
-app.UseAntiforgery();
 app.UseMiddleware<XRealIPMiddleware>();
 app.UseHttpLogging();
-app.UseSwagger();
-app.UseSwaggerUI();
 
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+    app.UseGraphQLPlayground("/GraphQLUI", new GraphQL.Server.Ui.Playground.PlaygroundOptions
+    {
+        GraphQLEndPoint = "/Client",
+        SubscriptionsEndPoint = "/Client"
+    });
+}
 
 // Variables :
 VLAIdentity.SetSecret(jwtSecret);
@@ -98,6 +105,7 @@ VLAController.SetLogFile(app.Configuration["LogFile"]);
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseAntiforgery();
 
 // Endpoints :
 
@@ -122,13 +130,7 @@ app.MapGet("/LocalDNSResolver", async (string i) => await Task.FromResult(VLACon
 
 app.MapPatch("/Patch", async ([FromHeader(Name="X-Forwarded-For")] string h, [FromForm] IFormFile file) => await VLAController.VulnerableHandleFileUpload(file, h)).DisableAntiforgery().RequireAuthorization("AdminOnly").WithOpenApi();
 
-app.UseGraphQL<ISchema>("/Client", options =>
-{
-    options.AuthorizationRequired = true;
-});
-
-app.UseGraphQLPlayground("/GraphQLUI", new GraphQL.Server.Ui.Playground.PlaygroundOptions{GraphQLEndPoint="/Client",SubscriptionsEndPoint="/Client"});
-
+app.UseGraphQL<ISchema>("/Client", options => { options.AuthorizationRequired = true; });
 
 // Arguments :
 
@@ -147,7 +149,5 @@ if (string.IsNullOrEmpty(url))
     app.Urls.Add("https://localhost:3000");
 }
 else app.Urls.Add(url.Substring("--url=".Length));
-
-// Lancement :
 
 app.Run();
