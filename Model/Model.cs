@@ -9,13 +9,11 @@ namespace VulnerableWebApplication.VLAModel
 {
     public class Employee
     {
-        /*
-        Données des employés de l'entreprise
-        */
         public string Id { get; set; }
         public string Name { get; set; }
         public int Age { get; set; }
         public string Address { get; set; }
+        public string OwnerUserId { get; set; } // login username allowed to view this record, null = admin-only
     }
 
     public class Creds
@@ -95,24 +93,22 @@ namespace VulnerableWebApplication.VLAModel
 
         public static List<Employee> GetEmployees()
         {
-            /*
-            Contenu de la BDD non relationnelle (Employés)
-            */
             List<Employee> Employees = new List<Employee>() {
-                new Employee() { Id = "1", Name = "John", Age = 16, Address = "4 rue jean moulin"},
-                new Employee() { Id = "42", Name = "Steve",  Age = 21, Address = "3 rue Victor Hugo" },
-                new Employee() { Id = "1000", Name = "Bill",  Age = 18, Address = "4 place du 18 juin" },
-                new Employee() { Id = "1001", Name = "Alice", Age = 25, Address = "123 rue de la Paix" },
-                new Employee() { Id = "1002", Name = "Bob", Age = 30, Address = "456 avenue des Champs-Élysées" },
-                new Employee() { Id = "1003", Name = "Charlie", Age = 28, Address = "789 boulevard Saint-Germain" },
-                new Employee() { Id = "1004", Name = "Diana", Age = 32, Address = "1010 rue du Faubourg Saint-Honoré" },
-                new Employee() { Id = "1005", Name = "Edward", Age = 45, Address = "2020 avenue de la République" },
-                new Employee() { Id = "1006", Name = "Fiona", Age = 29, Address = "3030 place de la Concorde" },
-                new Employee() { Id = "1007", Name = "George", Age = 35, Address = "4040 rue de Rivoli" },
-                new Employee() { Id = "1008", Name = "Hannah", Age = 27, Address = "5050 avenue Montaigne" },
-                new Employee() { Id = "1009", Name = "Ian", Age = 40, Address = "6060 rue de la Boétie" },
-                new Employee() { Id = "1010", Name = "Julia", Age = 22, Address = "7070 rue de Vaugirard" }
-            };
+                // John/Steve/Bill - OwnerUserId = null — they have no corresponding login account, so only an admin can ever retrieve them.
+                new Employee() { Id = "1",    Name = "John",    Age = 16, Address = "4 rue jean moulin",                      OwnerUserId = null },
+                new Employee() { Id = "42",   Name = "Steve",   Age = 21, Address = "3 rue Victor Hugo",                      OwnerUserId = null },
+                new Employee() { Id = "1000", Name = "Bill",    Age = 18, Address = "4 place du 18 juin",                     OwnerUserId = null },
+                new Employee() { Id = "1001", Name = "Alice",   Age = 25, Address = "123 rue de la Paix",                     OwnerUserId = "Alice" },
+                new Employee() { Id = "1002", Name = "Bob",     Age = 30, Address = "456 avenue des Champs-Élysées",          OwnerUserId = "Bob" },
+                new Employee() { Id = "1003", Name = "Charlie", Age = 28, Address = "789 boulevard Saint-Germain",            OwnerUserId = "Charlie" },
+                new Employee() { Id = "1004", Name = "Diana",   Age = 32, Address = "1010 rue du Faubourg Saint-Honoré",      OwnerUserId = "Diana" },
+                new Employee() { Id = "1005", Name = "Edward",  Age = 45, Address = "2020 avenue de la République",           OwnerUserId = "Edward" },
+                new Employee() { Id = "1006", Name = "Fiona",   Age = 29, Address = "3030 place de la Concorde",              OwnerUserId = "Fiona" },
+                new Employee() { Id = "1007", Name = "George",  Age = 35, Address = "4040 rue de Rivoli",                     OwnerUserId = "George" },
+                new Employee() { Id = "1008", Name = "Hannah",  Age = 27, Address = "5050 avenue Montaigne",                  OwnerUserId = "Hannah" },
+                new Employee() { Id = "1009", Name = "Ian",     Age = 40, Address = "6060 rue de la Boétie",                  OwnerUserId = "Ian" },
+                new Employee() { Id = "1010", Name = "Julia",   Age = 22, Address = "7070 rue de Vaugirard",                  OwnerUserId = "Julia" }
+              };
             return Employees;
         }
     }
