@@ -2,6 +2,7 @@ using System.Web;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using VulnerableWebApplication.VLAController;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpLogging;
@@ -14,6 +15,9 @@ using Microsoft.AspNetCore.OpenApi;
 using GraphQL.Types;
 using GraphQL;
 using System.Net.Sockets;
+using Microsoft.IdentityModel.Tokens;
+using System.Security.Claims;
+using System.Text;
 
 
 // Configuration du service 
@@ -24,6 +28,26 @@ builder.Configuration
     .AddJsonFile("appsettings.json", optional: false, reloadOnChange: true)
     .AddJsonFile($"appsettings{builder.Environment.EnvironmentName}.json", optional: true, reloadOnChange: true)
     .AddEnvironmentVariables();
+
+var jwtSecret = builder.Configuration["Secret"];
+if (string.IsNullOrWhiteSpace(jwtSecret))
+    throw new InvalidOperationException(
+        "JWT signing secret is not configured. Set the 'Secret' environment variable " +
+        "before running — never store it in appsettings.json.");
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.ASCII.GetBytes(jwtSecret)),
+            ValidateIssuer = false,
+            ValidateAudience = false,
+            ValidateLifetime = true
+        };
+    });
+builder.Services.AddAuthorization();
 
 // Swagger
 builder.Services.AddEndpointsApiExplorer();
@@ -58,14 +82,12 @@ app.UseSwaggerUI();
 
 
 // Variables :
-var jwtSecret = app.Configuration["APP_SECRET"];
-if (string.IsNullOrWhiteSpace(jwtSecret))
-    throw new InvalidOperationException(
-        "JWT signing secret is not configured. Set the 'APP_SECRET' environment variable " +
-        "before running — never store it in appsettings.json.");
 VLAIdentity.SetSecret(jwtSecret);
 VLAIdentity.SetLogFile(app.Configuration["LogFile"]);
 VLAController.SetLogFile(app.Configuration["LogFile"]);
+
+app.UseAuthentication();
+app.UseAuthorization();
 
 // Endpoints :
 
@@ -77,7 +99,12 @@ app.MapGet("/Contract", async (string i) => await Task.FromResult(VLAController.
 
 app.MapGet("/LocalWebQuery", async (string? i) => await VLAController.VulnerableWebRequest(i)).WithOpenApi();
 
-app.MapGet("/Employee", async (string i) => await Task.FromResult(VLAController.VulnerableObjectReference(i))).WithOpenApi();
+app.MapGet("/Employee", (string i, ClaimsPrincipal user) =>
+{
+    var callerId = user.FindFirstValue("Id");
+    bool isAdmin = user.FindFirstValue("IsAdmin") == "True";
+    return VLAController.VulnerableObjectReference(i, callerId, isAdmin);
+}).RequireAuthorization().WithOpenApi();
 
 app.MapGet("/NewEmployee", async (string i) => await Task.FromResult(VLAController.VulnerableDeserialize(HttpUtility.UrlDecode(i)))).WithOpenApi();
 

@@ -30,7 +30,7 @@ namespace VulnerableWebApplication.VLAController
             /*
             Retourne le contenu du fichier correspondant à la langue choisie par l'utilisateur
             */
-            if (FileName.IsNullOrEmpty()) FileName = "francais";
+            if (string.IsNullOrEmpty(FileName)) FileName = "francais";
             while (FileName.Contains("../") || FileName.Contains("..\\")) FileName = FileName.Replace("../", "").Replace("..\\", "");
 
             return Results.Ok(File.ReadAllText(FileName));
@@ -52,10 +52,10 @@ namespace VulnerableWebApplication.VLAController
             JsonConvert.DeserializeObject<object>(Json, new JsonSerializerSettings() { TypeNameHandling = TypeNameHandling.All });            
             Employee NewEmployee = JsonConvert.DeserializeObject<Employee>(Json);
 
-            if (NewEmployee != null && !NewEmployee.Address.IsNullOrEmpty() && !NewEmployee.Id.IsNullOrEmpty()) 
+            if (NewEmployee != null && !string.IsNullOrEmpty(NewEmployee.Address) && !string.IsNullOrEmpty(NewEmployee.Id)) 
             {
                 HaveToBeEmpty = VulnerableBuffer(NewEmployee.Address);
-                if (HaveToBeEmpty.IsNullOrEmpty())
+                if (string.IsNullOrEmpty(HaveToBeEmpty))
                 {
                     NewId = VulnerableCodeExecution(NewEmployee.Id);
                     File.SetAttributes(ROFile, FileAttributes.Normal);
@@ -64,7 +64,7 @@ namespace VulnerableWebApplication.VLAController
                 }
             }
 
-            return Results.Ok(Newtonsoft.Json.JsonConvert.SerializeObject(new List<object> { File.GetAttributes(ROFile).ToString(), NewId, HaveToBeEmpty.IsNullOrEmpty() }));
+            return Results.Ok(Newtonsoft.Json.JsonConvert.SerializeObject(new List<object> { File.GetAttributes(ROFile).ToString(), NewId, string.IsNullOrEmpty(HaveToBeEmpty) }));
         }
 
         public static string VulnerableXmlParser(string Xml)
@@ -123,7 +123,7 @@ namespace VulnerableWebApplication.VLAController
             /*
             Effectue une requête web sur la boucle locale
             */
-            if (Uri.IsNullOrEmpty()) Uri = "https://localhost:3000/";
+            if (string.IsNullOrEmpty(Uri)) Uri = "https://localhost:3000/";
             if (Regex.IsMatch(Uri, @"^https://localhost"))
             {
                 using HttpClient Client = new();
@@ -141,13 +141,16 @@ namespace VulnerableWebApplication.VLAController
             else return Results.Unauthorized();
         }
 
-        public static object VulnerableObjectReference(string Id)
+        public static object VulnerableObjectReference(string Id, string CallerUserId, bool IsAdmin)
         {
-            /*
-            Retourne les informations liées à l'ID de l'utilisateur
-            Permets aux employés de consulter leurs données personnelles
-            */
             var Employee = Data.GetEmployees()?.Where(x => Id == x.Id)?.FirstOrDefault();
+            if (Employee == null) return Results.NotFound();
+
+            // T-05 (IDOR / CWE-639): the caller may only view their own
+            // record, identified by the "Id" claim in their JWT, unless their
+            // token carries IsAdmin=true.
+            if (!IsAdmin && !string.Equals(Employee.OwnerUserId, CallerUserId, StringComparison.OrdinalIgnoreCase))
+                return Results.Forbid();
 
             return Results.Ok(Newtonsoft.Json.JsonConvert.SerializeObject(Employee));
         }
