@@ -60,8 +60,14 @@ namespace VulnerableWebApplication.VLAIdentity
             var Key = Encoding.ASCII.GetBytes(Secret);
             var TokenDescriptor = new SecurityTokenDescriptor
             {
-                Subject = new ClaimsIdentity(new[] { new Claim("Id", User), new Claim("IsAdmin", IsAdmin.ToString()) }),
-                Expires = DateTime.UtcNow.AddDays(365),
+                Subject = new ClaimsIdentity(new[]
+                  {
+                    new Claim("Id", User),
+                    new Claim("IsAdmin", IsAdmin.ToString())
+                }),
+                Expires = DateTime.UtcNow.AddMinutes(30),
+                Issuer = "VulnerableLightApp",
+                Audience = "VulnerableLightApp",
                 SigningCredentials = new SigningCredentials(new SymmetricSecurityKey(Key), SecurityAlgorithms.HmacSha256Signature)
             };
             var Token = TokenHandler.CreateToken(TokenDescriptor);
