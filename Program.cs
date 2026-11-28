@@ -97,10 +97,9 @@ builder.Services.AddGraphQL(b => b.AddAutoSchema<ClientQuery>().AddSystemTextJso
 
 builder.Services.AddHttpLogging(logging =>
 {
-    logging.LoggingFields = HttpLoggingFields.All;
+    logging.LoggingFields = HttpLoggingFields.RequestPropertiesAndHeaders
+                          | HttpLoggingFields.ResponsePropertiesAndHeaders;
     logging.RequestHeaders.Add("X-Real-IP");
-    logging.RequestBodyLogLimit = 4096;
-    logging.ResponseBodyLogLimit = 4096;
     logging.CombineLogs = true;
 });
 
@@ -125,6 +124,7 @@ VLAIdentity.SetSecret(jwtSecret);
 VLAIdentity.SetLogFile(app.Configuration["LogFile"]);
 VLAController.SetLogFile(app.Configuration["LogFile"]);
 
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
